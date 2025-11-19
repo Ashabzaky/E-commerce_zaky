@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\Product;
+
+class ProductController extends Controller
+{
+    // Method untuk menampilkan detail produk dari database
+    public function show($slug)
+    {
+        $product = Product::where('slug', $slug)
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        // Decode JSON fields
+        $product->sizes = json_decode($product->sizes, true) ?? [];
+        $product->colors = json_decode($product->colors, true) ?? [];
+
+        return view('product-detail', compact('product'));
+    }
+
+    public function search(Request $request)
+    {
+        $query = strtolower($request->get('q', ''));
+        
+        $results = collect($this->products)
+            ->filter(function ($product, $slug) use ($query) {
+                return str_contains(strtolower($product['name']), $query) ||
+                       str_contains(strtolower($product['category']), $query) ||
+                       str_contains(strtolower($product['description']), $query);
+            })
+            ->map(function ($product, $slug) {
+                $product['id'] = $slug;
+                return $product;
+            })
+            ->values()
+            ->take(5);
+
+        if ($request->ajax()) {
+            return response()->json($results);
+        }
+
+        return view('search-results', [
+            'products' => $results,
+            'query' => $request->q
+        ]);
+    }
+}
